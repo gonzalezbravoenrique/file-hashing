@@ -1,235 +1,94 @@
-# Cómo generar hashes de archivos en Linux
+# Cómo calcular y verificar hashes de archivos en Linux
 
-En Linux puedes generar hashes de cualquier archivo utilizando diferentes algoritmos criptográficos.
+Un archivo de cuatro bytes basta para ver cómo funciona una comprobación de integridad. En este laboratorio, dos copias de `saludo.txt` contienen `hola` y `Hola`. Puedes calcular sus huellas y comprobar ambas contra la referencia del original.
 
-Los más utilizados son:
+[Reproducir la prueba](#reproducir-la-prueba) · [Verificar una carpeta](#verificar-una-carpeta) · [Elegir un algoritmo](#elegir-un-algoritmo) · [Guías de análisis](#guías-de-análisis)
 
-- MD5
-- SHA1
-- SHA256
-- SHA512
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/comparacion-sha256-movil.svg">
+  <img src="assets/comparacion-sha256.svg" alt="Al pasar de hola a Hola, el primer byte cambia de 68 a 48 en hexadecimal. Difiere un solo bit de entrada. En las dos huellas SHA-256 difieren 138 de las 256 posiciones.">
+</picture>
 
----
+Cada casilla compara un bit en la misma posición de los dos SHA-256. El mapa se lee por filas, empezando por el bit más significativo. [Archivos y referencia de la prueba](ejemplos/).
 
-# ¿Para qué sirve hashear un archivo?
+## Reproducir la prueba
 
-Los hashes permiten:
-
-- Verificar integridad
-- Detectar modificaciones
-- Comparar archivos
-- Identificar malware
-- Validar descargas
-- Trabajar en análisis forense
-
----
-
-# SHA256 (recomendado)
-
-Es el algoritmo más utilizado actualmente.
-
-## Sintaxis
+Desde la raíz del repositorio, calcula las dos huellas con `sha256sum` en Linux. Ambos archivos tienen cuatro bytes y carecen de salto de línea final.
 
 ```bash
-sha256sum archivo
+sha256sum ejemplos/original/saludo.txt ejemplos/modificado/saludo.txt
 ```
 
-## Ejemplo
+```text
+b221d9dbb083a7f33428d7c2a3c3198ae925614d70210e28716ccaa7cd4ddb79  ejemplos/original/saludo.txt
+e633f4fc79badea1dc5db970cf397c8248bac47cc3acf9915ba60b5d76b0e88f  ejemplos/modificado/saludo.txt
+```
+
+El manifiesto guarda el SHA-256 del original y el nombre `saludo.txt`. Al comprobarlo desde cada carpeta, aplicas la misma referencia a las dos copias. [Abrir el manifiesto SHA256SUMS](ejemplos/SHA256SUMS).
 
 ```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ sha256sum muestra3unknown
+(cd ejemplos/original && LC_ALL=C sha256sum -c ../SHA256SUMS)
+(cd ejemplos/modificado && LC_ALL=C sha256sum -c ../SHA256SUMS)
 ```
 
-Resultado:
+| Copia | Resultado para el archivo | Código de salida |
+| --- | --- | ---: |
+| [Original · `hola`](ejemplos/original/saludo.txt) | `saludo.txt: OK` | `0` |
+| [Modificada · `Hola`](ejemplos/modificado/saludo.txt) | `saludo.txt: FAILED` | `1` |
+
+El segundo resultado es el esperado. El contenido difiere de la referencia aunque el nombre y el tamaño coincidan.
+
+## Verificar una carpeta
+
+Para crear un inventario propio, guarda el manifiesto fuera de la carpeta examinada. Este ejemplo recorre los archivos regulares de `ejemplos/original`, incluidos los de sus subdirectorios, y escribe la referencia en la raíz del repositorio.
 
 ```bash
-5d41402abc4b2a76b9719d911017c592e7d8f8ab6e5d3b3f6f5f4e3d2c1b0a99  muestra3unknown
+find ./ejemplos/original -type f -exec sha256sum -- {} + > SHA256SUMS.local
 ```
 
----
-
-# MD5
-
-Más antiguo y menos seguro, pero aún usado para comprobaciones rápidas.
-
-## Sintaxis
+Conserva esa referencia. Para comprobar los archivos más adelante, ejecuta desde la misma raíz la siguiente orden.
 
 ```bash
-md5sum archivo
+LC_ALL=C sha256sum -c SHA256SUMS.local
 ```
 
-## Ejemplo
+La comprobación cubre las rutas guardadas en el manifiesto. Para detectar archivos añadidos después, compara también el inventario de nombres. [Manual de `sha256sum` en español](https://manpages.debian.org/trixie/manpages-es/sha256sum.1.es.html).
+
+## Elegir un algoritmo
+
+| Algoritmo | Dígitos hexadecimales | Comando desde `ejemplos/original/` |
+| --- | ---: | --- |
+| MD5 | 32 | `md5sum saludo.txt` |
+| SHA-1 | 40 | `sha1sum saludo.txt` |
+| **SHA-256** | **64** | `sha256sum saludo.txt` |
+| SHA-512 | 128 | `sha512sum saludo.txt` |
+
+Para verificar una descarga, compara el archivo con una huella publicada por su editor a través de un canal de confianza. SHA-256 y SHA-512 son opciones de la familia SHA-2. Reserva MD5 y SHA-1 para referencias históricas cuando necesites consultar catálogos existentes. [Política del NIST sobre funciones hash](https://csrc.nist.gov/projects/hash-functions/nist-policy-on-hash-functions) · [Consideraciones sobre MD5](https://www.rfc-editor.org/rfc/rfc6151.html).
+
+## Guías de análisis
+
+| Pregunta | Guía del repositorio |
+| --- | --- |
+| ¿Qué algoritmos podrían producir una cadena con esta longitud y formato? | [Identificación de hashes](hash-identification.md) |
+| ¿Qué ejecutables de Windows comparten un patrón de importaciones? | [Imphash](imphash.md) |
+| ¿Coincide el contenido cubierto por Authenticode en dos ejecutables PE? | [Authentihash](authentihash.md) |
+| ¿Qué archivos presentan suficiente similitud como para revisarlos juntos? | [ssdeep](ssdeep.md) |
+
+La longitud permite proponer algoritmos candidatos. Para confirmar cuál se utilizó, consulta cómo se produjo la huella. En ssdeep, el resultado es una puntuación ponderada de similitud. La opción `-m` compara archivos con firmas guardadas y `-k` compara listas de firmas previamente calculadas. [Manual de ssdeep](https://ssdeep-project.github.io/ssdeep/usage.html).
+
+### Consultar una huella en VirusTotal
+
+Pega el SHA-256 en el buscador de VirusTotal. Si la plataforma ya conoce el archivo, puedes revisar las detecciones y el contexto de su ficha. La valoración del archivo requiere interpretar esas evidencias. [Buscar en VirusTotal](https://www.virustotal.com/gui/home/search) · [Documentación de la consulta por hash](https://docs.virustotal.com/reference/file-info).
+
+<details>
+<summary>Inspeccionar el archivo desde la terminal</summary>
+
+`file` describe el tipo de archivo, `strings` muestra las cadenas imprimibles y `xxd` permite comprobar sus bytes en hexadecimal.
 
 ```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ md5sum muestra3unknown
+file ejemplos/original/saludo.txt
+strings ejemplos/original/saludo.txt
+xxd -g 1 ejemplos/original/saludo.txt
 ```
 
----
-
-# SHA1
-
-Actualmente considerado débil criptográficamente.
-
-## Sintaxis
-
-```bash
-sha1sum archivo
-```
-
-## Ejemplo
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ sha1sum muestra3unknown
-```
-
----
-
-# SHA512
-
-Más robusto y largo que SHA256.
-
-## Sintaxis
-
-```bash
-sha512sum archivo
-```
-
-## Ejemplo
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ sha512sum muestra3unknown
-```
-
----
-
-# Hashear todos los archivos de una carpeta
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ sha256sum *
-```
-
----
-
-# Guardar hashes en un fichero
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ sha256sum * > hashes.txt
-```
-
----
-
-# Verificar integridad de archivos
-
-## 1. Crear fichero de hashes
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ sha256sum * > hashes.txt
-```
-
----
-
-## 2. Verificar posteriormente
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ sha256sum -c hashes.txt
-```
-
-Resultado:
-
-```bash
-muestra1unknown: OK
-muestra2unknown: OK
-```
-
-Si un archivo cambia:
-
-```bash
-muestra3unknown: FAILED
-```
-
----
-
-# Uso en ciberseguridad y malware analysis
-
-Los hashes son fundamentales en:
-
-- SOC
-- Threat Hunting
-- Malware Analysis
-- DFIR
-- IOC Management
-
-Permiten:
-
-- Identificar muestras maliciosas
-- Comparar malware
-- Buscar archivos en VirusTotal
-- Detectar alteraciones
-- Compartir indicadores de compromiso (IOC)
-
----
-
-# Buscar un hash en VirusTotal
-
-Ejemplo:
-
-1. Generar hash:
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ sha256sum malware.exe
-```
-
-2. Copiar el hash
-3. Buscarlo en VirusTotal
-
-Si el archivo ya fue analizado anteriormente, VirusTotal mostrará información sobre él.
-
----
-
-# Herramientas relacionadas
-
-## Obtener información del archivo
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ file archivo
-```
-
----
-
-## Ver strings internas
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ strings archivo
-```
-
----
-
-## Ver cabecera hexadecimal
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ xxd archivo | head
-```
-
----
-
-# Conclusión
-
-El hashing es una técnica fundamental en Linux y ciberseguridad para verificar integridad, identificar archivos y analizar posibles amenazas.
-
-El algoritmo más recomendado actualmente para uso general es SHA256 mediante:
-
-```bash
-sha256sum archivo
-```
+</details>
